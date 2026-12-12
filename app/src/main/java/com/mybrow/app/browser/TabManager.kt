@@ -869,6 +869,54 @@ class TabManager(
         wv?.let(::scheduleFullscreenResume)
     }
 
+    fun notifyPipTransition() {
+        val wv = fullscreenWebView?.get() ?: _activeTabId.value?.let { liveWebViews[it] } ?: return
+        wv.evaluateJavascript("window.__mybrowOnFsTransitionStart && window.__mybrowOnFsTransitionStart();", null)
+        scheduleFullscreenResume(wv)
+    }
+
+    fun pauseActiveMediaOnPipDismiss() {
+        val wv = fullscreenWebView?.get() ?: _activeTabId.value?.let { liveWebViews[it] } ?: return
+        wv.evaluateJavascript(
+            "document.querySelectorAll('video,audio').forEach(function(m){m.pause();});",
+            null
+        )
+    }
+
+    fun requestInlineVideoFullscreenForPip(onReady: () -> Unit) {
+        if (_fullscreenVideo.value != null) {
+            notifyPipTransition()
+            onReady()
+            return
+        }
+        val wv = _activeTabId.value?.let { liveWebViews[it] }
+        if (wv == null) {
+            onReady()
+            return
+        }
+        val js = """
+            (function(){
+                var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
+                var target = vids.find(function(v){ return !v.paused && !v.ended; }) || vids[0];
+                if (!target) return false;
+                if (window.__mybrowOnFsTransitionStart) window.__mybrowOnFsTransitionStart();
+                try {
+                    if (target.requestFullscreen) { target.requestFullscreen(); return true; }
+                    if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return true; }
+                    if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return true; }
+                } catch(_) {}
+                return false;
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(js) { rawResult ->
+            if (rawResult == "true") {
+                wv.postDelayed({ onReady() }, 180L)
+            } else {
+                onReady()
+            }
+        }
+    }
+
     private fun scheduleFullscreenResume(webView: WebView) {
         val resumeScript = "window.__mybrowResumeFsPlayback && window.__mybrowResumeFsPlayback();"
         webView.postDelayed({ webView.evaluateJavascript(resumeScript, null) }, 140L)

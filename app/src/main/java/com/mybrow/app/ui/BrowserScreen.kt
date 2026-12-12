@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
@@ -86,6 +87,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,6 +128,10 @@ fun MybrowRootScreen(
     viewModel: BrowserViewModel,
     initialOpenDownloads: Boolean,
     onConsumeOpenDownloads: () -> Unit,
+    isInPipMode: Boolean = false,
+    pipDismissSignal: Int = 0,
+    onUpdatePipState: (canAutoEnter: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
+    onRequestPip: (width: Int, height: Int) -> Unit = { _, _ -> },
     onRequestStartBuiltInVpn: () -> Unit
 ) {
     val context = LocalContext.current
@@ -166,11 +172,17 @@ fun MybrowRootScreen(
     var showFindBar by remember { mutableStateOf(false) }
     var isOmniboxFocused by remember { mutableStateOf(false) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var pipAspectW by remember { mutableIntStateOf(16) }
+    var pipAspectH by remember { mutableIntStateOf(9) }
 
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val omniboxFocusRequester = remember { FocusRequester() }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(fullscreenVideo, playerRequest, pipAspectW, pipAspectH) {
+        onUpdatePipState(fullscreenVideo != null || playerRequest != null, pipAspectW, pipAspectH)
+    }
 
     LaunchedEffect(activeTab?.id) {
         pendingSiteIssue = null
@@ -361,6 +373,13 @@ fun MybrowRootScreen(
                             onOpenHistory = { showHistorySheet = true },
                             onToggleDesktop = viewModel::toggleDesktopMode,
                             onFindInPage = { showFindBar = !showFindBar },
+                            onEnterPip = if (isHomeScreen) null else {
+                                {
+                                    viewModel.requestInlineVideoFullscreenForPip {
+                                        onRequestPip(16, 9)
+                                    }
+                                }
+                            },
                             onNewPrivateTab = { viewModel.createNewTab(incognito = true) },
                             onToggleVpn = {
                                 if (vpnStatus == VpnStatus.CONNECTED || vpnStatus == VpnStatus.CONNECTING) {
@@ -676,12 +695,24 @@ fun MybrowRootScreen(
     }
 
     playerRequest?.let { req ->
-        Media3PlayerDialog(request = req, onDismiss = { playerRequest = null })
+        Media3PlayerDialog(
+            request = req,
+            isInPipMode = isInPipMode,
+            pipDismissSignal = pipDismissSignal,
+            onVideoSizeChanged = { w, h ->
+                pipAspectW = w
+                pipAspectH = h
+            },
+            onEnterPip = { w, h -> onRequestPip(w, h) },
+            onDismiss = { playerRequest = null }
+        )
     }
 
     fullscreenVideo?.let { fs ->
         FullscreenWebVideoOverlay(
             state = fs,
+            isInPipMode = isInPipMode,
+            onEnterPip = { w, h -> onRequestPip(w, h) },
             onExit = viewModel::exitFullscreenVideo
         )
     }
@@ -697,6 +728,8 @@ internal fun nextManualFullscreenOrientation(isCurrentlyLandscape: Boolean): Int
 @Composable
 private fun FullscreenWebVideoOverlay(
     state: FullscreenVideoState,
+    isInPipMode: Boolean,
+    onEnterPip: (width: Int, height: Int) -> Unit,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -766,25 +799,48 @@ private fun FullscreenWebVideoOverlay(
             }
         )
 
-        IconButton(
-            onClick = {
-                requestedFullscreenOrientation = nextManualFullscreenOrientation(isLandscape)
-            },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .displayCutoutPadding()
-                .statusBarsPadding()
-                .padding(14.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f))
-        ) {
-            Icon(
-                imageVector = Icons.Default.ScreenRotation,
-                contentDescription = "Rotate fullscreen video",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
+        if (!isInPipMode) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .displayCutoutPadding()
+                    .statusBarsPadding()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        if (isLandscape) onEnterPip(16, 9) else onEnterPip(9, 16)
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PictureInPictureAlt,
+                        contentDescription = "Picture-in-Picture",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        requestedFullscreenOrientation = nextManualFullscreenOrientation(isLandscape)
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ScreenRotation,
+                        contentDescription = "Rotate fullscreen video",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -1045,6 +1101,7 @@ private fun BottomNavRow(
     onOpenHistory: () -> Unit,
     onToggleDesktop: () -> Unit,
     onFindInPage: () -> Unit,
+    onEnterPip: (() -> Unit)?,
     onNewPrivateTab: () -> Unit,
     onToggleVpn: () -> Unit,
     onOpenSettings: () -> Unit
@@ -1125,6 +1182,13 @@ private fun BottomNavRow(
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     onClick = { showMenu = false; onFindInPage() }
                 )
+                if (onEnterPip != null) {
+                    DropdownMenuItem(
+                        text = { Text("Picture-in-Picture") },
+                        leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) },
+                        onClick = { showMenu = false; onEnterPip() }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("New Private Tab") },
                     leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },

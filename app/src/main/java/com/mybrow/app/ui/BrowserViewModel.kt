@@ -106,6 +106,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun findInPage(q: String) = app.tabManager.findInPage(q)
     fun findNext(forward: Boolean) = app.tabManager.findNext(forward)
     fun exitFullscreenVideo() = app.tabManager.exitFullscreenVideo()
+    fun notifyPipTransition() = app.tabManager.notifyPipTransition()
+    fun pauseActiveMediaOnPipDismiss() = app.tabManager.pauseActiveMediaOnPipDismiss()
+    fun requestInlineVideoFullscreenForPip(onReady: () -> Unit) =
+        app.tabManager.requestInlineVideoFullscreenForPip(onReady)
     fun launchExternalUri(url: String) = app.tabManager.launchExternalUri(url)
 
     fun toggleBookmark(title: String, url: String, currentlyBookmarked: Boolean) {
