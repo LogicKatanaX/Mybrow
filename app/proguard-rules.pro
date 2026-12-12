@@ -2,6 +2,9 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keep class com.mybrow.app.browser.TabManager$WebBridge {
+    *;
+}
 -keepclassmembers class com.mybrow.app.browser.TabManager$WebBridge {
     *;
 }

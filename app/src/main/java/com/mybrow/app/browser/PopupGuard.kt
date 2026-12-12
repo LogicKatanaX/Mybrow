@@ -66,12 +66,13 @@ class PopupGuard(
         val tappedActualLink = hitType == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
             hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
 
-        if (guardActive && !hitUrl.isNullOrBlank() &&
-            !isSessionAllowed(hitUrl) &&
-            adBlockManager.shouldBlockPopupUrl(hitUrl, parentHost)
-        ) {
-            onDecision(PopupDecision.Blocked(hitUrl))
-            return false
+        if (guardActive && !hitUrl.isNullOrBlank() && !isSessionAllowed(hitUrl)) {
+            if (adBlockManager.shouldBlockPopupUrl(hitUrl, parentHost) ||
+                (!tappedActualLink && !isDialog && !isAuthOrPaymentHost(hitUrl) && isCrossHost(hitUrl, parentHost))
+            ) {
+                onDecision(PopupDecision.Blocked(hitUrl))
+                return false
+            }
         }
 
         val childWebView = WebView(context)
@@ -123,35 +124,37 @@ class PopupGuard(
             ): WebResourceResponse? {
                 val req = request ?: return null
                 val url = req.url?.toString() ?: return null
-                if (!decided && req.isForMainFrame && url != "about:blank") {
-                    if (shouldBlockByPolicy(url)) {
-                        rejectPopup(url)
-                        return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-                    }
+                if (req.isForMainFrame && url != "about:blank" && shouldBlockByPolicy(url)) {
+                    rejectPopup(url)
+                    return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 return null
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val targetUrl = request?.url?.toString() ?: return false
-                if (!decided && targetUrl != "about:blank") {
+                if (targetUrl != "about:blank") {
                     if (shouldBlockByPolicy(targetUrl)) {
                         rejectPopup(targetUrl)
                         return true
                     }
-                    acceptPopup(targetUrl)
+                    if (!decided) {
+                        acceptPopup(targetUrl)
+                    }
                     return false
                 }
                 return false
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                if (!decided && !url.isNullOrBlank() && url != "about:blank") {
+                if (!url.isNullOrBlank() && url != "about:blank") {
                     if (shouldBlockByPolicy(url)) {
                         rejectPopup(url)
                         return
                     }
-                    acceptPopup(url)
+                    if (!decided) {
+                        acceptPopup(url)
+                    }
                 }
             }
         }

@@ -98,4 +98,112 @@ class FilterEngineTest {
         assertFalse(css.contains(".ad-banner"))
         assertFalse(css.contains(".adsbox"))
     }
+
+    @Test
+    fun `easylist cosmetic and document exceptions do not whitelist network ad domains`() {
+        val engine = FilterEngine().apply {
+            loadLines(
+                sequenceOf(
+                    "||doubleclick.net^",
+                    "@@||doubleclick.net^\$generichide",
+                    "@@||doubleclick.net^\$elemhide",
+                    "@@||doubleclick.net^\$document",
+                    "||onlypopup.net^",
+                    "@@||onlypopup.net^\$popup",
+                    "||*ads*.cdn.example^"
+                )
+            )
+        }
+
+        // Network requests to doubleclick.net must STILL be blocked despite $generichide/$elemhide/$document
+        val adRes = engine.evaluateRequest(
+            requestUrl = "https://ad.doubleclick.net/pixel.js",
+            pageHost = "news.com",
+            resourceType = FilterEngine.ResourceType.SCRIPT
+        )
+        assertTrue(adRes is FilterEngine.MatchResult.Block)
+
+        // $popup exception must only allow popups, not network ad subresources
+        val subresourceBlocked = engine.evaluateRequest(
+            requestUrl = "https://onlypopup.net/ad.js",
+            pageHost = "stream.com",
+            resourceType = FilterEngine.ResourceType.SCRIPT,
+            isPopupNavigation = false
+        )
+        assertTrue(subresourceBlocked is FilterEngine.MatchResult.Block)
+
+        val popupAllowed = engine.evaluateRequest(
+            requestUrl = "https://onlypopup.net/auth",
+            pageHost = "stream.com",
+            resourceType = FilterEngine.ResourceType.DOCUMENT,
+            isPopupNavigation = true
+        )
+        assertEquals(FilterEngine.MatchResult.Allow, popupAllowed)
+
+        // Wildcard anchored domain rule ||*ads*.cdn.example^ must match
+        val wildcardBlocked = engine.evaluateRequest(
+            requestUrl = "https://edge-ads-01.cdn.example/banner.js",
+            pageHost = "blog.org",
+            resourceType = FilterEngine.ResourceType.SCRIPT
+        )
+        assertTrue(wildcardBlocked is FilterEngine.MatchResult.Block)
+    }
+
+    @Test
+    fun `redirect blocker stops unsolicited cross-host hijacks while allowing safe links and auth`() {
+        val engine = FilterEngine().apply {
+            loadLines(sequenceOf("||adsterra.com^", "||popads.net^\$popup"))
+        }
+
+        // Unsolicited background JS redirect (no gesture, not 302) to unknown cross-host domain -> blocked
+        assertTrue(
+            AdBlockManager.evaluateRedirectBlock(
+                engine = engine,
+                targetUrl = "https://random-offer-hijack.xyz/landing",
+                currentHost = "video-site.com",
+                hasUserGesture = false,
+                isServerRedirect = false
+            )
+        )
+
+        // Clicked suspicious ad redirect even with gesture -> blocked
+        assertTrue(
+            AdBlockManager.evaluateRedirectBlock(
+                engine = engine,
+                targetUrl = "https://trk.monetag.com/click?id=123",
+                currentHost = "video-site.com",
+                hasUserGesture = true,
+                isServerRedirect = false
+            )
+        )
+
+        // Same-site navigation or user-clicked legitimate cross-site link -> allowed
+        assertFalse(
+            AdBlockManager.evaluateRedirectBlock(
+                engine = engine,
+                targetUrl = "https://cdn.video-site.com/watch/123",
+                currentHost = "video-site.com",
+                hasUserGesture = false,
+                isServerRedirect = false
+            )
+        )
+        assertFalse(
+            AdBlockManager.evaluateRedirectBlock(
+                engine = engine,
+                targetUrl = "https://en.wikipedia.org/wiki/Kotlin",
+                currentHost = "news-site.com",
+                hasUserGesture = true,
+                isServerRedirect = false
+            )
+        )
+        assertFalse(
+            AdBlockManager.evaluateRedirectBlock(
+                engine = engine,
+                targetUrl = "https://accounts.google.com/o/oauth2/v2/auth",
+                currentHost = "app-site.com",
+                hasUserGesture = false,
+                isServerRedirect = false
+            )
+        )
+    }
 }

@@ -467,7 +467,8 @@ class TabManager(
                 val urlStr = req.url?.toString() ?: return null
                 val currentTab = _tabs.value.firstOrNull { it.id == tabId }
                 val refererUrl = req.requestHeaders["Referer"]
-                val pageHost = (refererUrl ?: currentTab?.url)?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+                val topUrl = currentTab?.url?.takeIf { it.startsWith("http") } ?: refererUrl
+                val pageHost = topUrl?.let { runCatching { Uri.parse(it).host }.getOrNull() }
 
                 val blockedResp = adBlockManager.interceptRequest(
                     request = req,
@@ -808,9 +809,25 @@ class TabManager(
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 val req = request ?: return null
-                val sourceUrl = req.requestHeaders["Referer"] ?: currentPopupUrl.get()
+                val sourceUrl = currentPopupUrl.get().takeIf { it.startsWith("http") }
+                    ?: req.requestHeaders["Referer"]
                 val host = runCatching { Uri.parse(sourceUrl).host }.getOrNull()
                 return adBlockManager.interceptRequest(req, host, onBlocked = {}, onSurrogateUsed = {})
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val req = request ?: return false
+                val targetUrl = req.url?.toString() ?: return false
+                val host = runCatching { Uri.parse(currentPopupUrl.get()).host }.getOrNull()
+                return adBlockManager.shouldBlockMainFrameRedirect(
+                    targetUrl = targetUrl,
+                    currentHost = host,
+                    hasUserGesture = req.hasGesture(),
+                    isServerRedirect = req.isRedirect
+                )
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {

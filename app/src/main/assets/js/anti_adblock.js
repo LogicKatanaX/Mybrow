@@ -188,14 +188,17 @@
                     continue;
                 }
 
-                // Only hide transparent click-trap <a> links or explicit onclick traps, never generic swipe <div>s
-                const isClickTrap = el.tagName === 'A' || el.hasAttribute('onclick');
+                // Hide transparent click-trap <a> links, onclick traps, or very high z-index empty full-screen blockers
+                const z = parseInt(st.zIndex || '0', 10);
+                const isClickTrap = el.tagName === 'A' || el.hasAttribute('onclick') || (el.tagName === 'DIV' && z >= 9999);
                 if (!isClickTrap) continue;
 
-                const z = parseInt(st.zIndex || '0', 10);
-                if (z >= 999 && (parseFloat(st.opacity || '1') === 0 || st.backgroundColor === 'rgba(0, 0, 0, 0)' || st.backgroundColor === 'transparent')) {
+                const isInvisible = parseFloat(st.opacity || '1') === 0 ||
+                    st.backgroundColor === 'rgba(0, 0, 0, 0)' ||
+                    st.backgroundColor === 'transparent';
+                if (z >= 999 && isInvisible) {
                     const textLen = (el.innerText || '').trim().length;
-                    if (textLen === 0 && !el.querySelector('input, button, img, svg')) {
+                    if (textLen === 0 && !el.querySelector('input, button, img, svg, video')) {
                         const r = el.getBoundingClientRect();
                         if (r.width >= vw * 0.5 && r.height >= vh * 0.4) {
                             el.style.setProperty('display', 'none', 'important');
@@ -206,6 +209,42 @@
             }
         } catch (_) {}
     }
+
+    // 6. JS-level guard against rapid window.open bursts and off-DOM synthetic <a target="_blank">.click() popups
+    const AD_POPUP_RE = /(popunder|popads|popcash|adsterra|propeller|exoclick|admaven|ad-maven|monetag|hilltopads|clickadu|galaksion|evadav|rollerads|trafficstars|juicyads|trafficjunky|realsrv|magsrv|tsyndicate|doubleclick|googlesyndication|\/afu\.php|smartlink)/i;
+    let lastOpenAt = 0;
+    try {
+        const origOpen = window.open;
+        if (typeof origOpen === 'function') {
+            window.open = function (url) {
+                const now = Date.now();
+                const targetUrl = (url && typeof url === 'string') ? url : '';
+                if ((targetUrl && AD_POPUP_RE.test(targetUrl)) || (now - lastOpenAt) < 1000) {
+                    return { closed: false, focus: noop, blur: noop, close: noop, location: {} };
+                }
+                lastOpenAt = now;
+                return origOpen.apply(this, arguments);
+            };
+        }
+    } catch (_) {}
+
+    try {
+        const origAnchorClick = HTMLAnchorElement.prototype.click;
+        if (typeof origAnchorClick === 'function') {
+            HTMLAnchorElement.prototype.click = function () {
+                try {
+                    const href = this.href || '';
+                    const isBlank = (this.target || '').toLowerCase() === '_blank';
+                    if (href && AD_POPUP_RE.test(href)) return;
+                    if (isBlank && !this.isConnected && href.startsWith('http')) {
+                        const linkHost = new URL(href).hostname;
+                        if (linkHost && linkHost !== window.location.hostname) return;
+                    }
+                } catch (_) {}
+                return origAnchorClick.apply(this, arguments);
+            };
+        }
+    } catch (_) {}
 
     try {
         const observer = new MutationObserver(scheduleClean);

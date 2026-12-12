@@ -19,6 +19,8 @@ class FilterEngine {
         XHR,
         SUBDOCUMENT,
         MEDIA,
+        STYLESHEET,
+        FONT,
         OTHER
     }
 
@@ -44,6 +46,7 @@ class FilterEngine {
     private val blockedHosts = HashSet<String>(1024)
     private val blockedPopupHosts = HashSet<String>(256)
     private val allowedHosts = HashSet<String>(256)
+    private val allowedPopupHosts = HashSet<String>(128)
 
     private val allowTokenRules = HashMap<String, MutableList<NetworkRule>>()
     private val allowFallbackRules = ArrayList<NetworkRule>()
@@ -62,6 +65,7 @@ class FilterEngine {
         blockedHosts.clear()
         blockedPopupHosts.clear()
         allowedHosts.clear()
+        allowedPopupHosts.clear()
         allowTokenRules.clear()
         allowFallbackRules.clear()
         blockTokenRules.clear()
@@ -140,6 +144,9 @@ class FilterEngine {
 
         var thirdPartyOnly: Boolean? = null
         var isPopup = false
+        var applyAll = false
+        var hasCosmeticOrDocOnlyOption = false
+        var hasUnsupportedOption = false
         val resourceTypes = HashSet<ResourceType>()
         val includeDomains = HashSet<String>()
         val excludeDomains = HashSet<String>()
@@ -147,16 +154,32 @@ class FilterEngine {
         if (!optionsPart.isNullOrEmpty()) {
             for (opt in optionsPart.split(',')) {
                 val o = opt.trim().lowercase()
+                if (o.isEmpty()) continue
                 when {
                     o == "third-party" || o == "3p" -> thirdPartyOnly = true
                     o == "~third-party" || o == "1p" || o == "first-party" -> thirdPartyOnly = false
                     o == "popup" || o == "popunder" -> isPopup = true
+                    o == "all" -> applyAll = true
                     o == "script" -> resourceTypes.add(ResourceType.SCRIPT)
                     o == "image" -> resourceTypes.add(ResourceType.IMAGE)
                     o == "xmlhttprequest" || o == "xhr" -> resourceTypes.add(ResourceType.XHR)
                     o == "subdocument" -> resourceTypes.add(ResourceType.SUBDOCUMENT)
                     o == "media" -> resourceTypes.add(ResourceType.MEDIA)
-                    o == "document" -> resourceTypes.add(ResourceType.DOCUMENT)
+                    o == "stylesheet" || o == "css" -> resourceTypes.add(ResourceType.STYLESHEET)
+                    o == "font" -> resourceTypes.add(ResourceType.FONT)
+                    o == "other" || o == "ping" || o == "websocket" || o == "object" -> resourceTypes.add(ResourceType.OTHER)
+                    o == "document" || o == "doc" -> {
+                        if (isException) hasCosmeticOrDocOnlyOption = true
+                        else resourceTypes.add(ResourceType.DOCUMENT)
+                    }
+                    o == "elemhide" || o == "ehide" || o == "generichide" || o == "ghide" ||
+                        o == "genericblock" || o == "specifichide" || o == "shide" -> {
+                        // Cosmetic / generic-block exceptions must never disable network adblocking
+                        hasCosmeticOrDocOnlyOption = true
+                    }
+                    o == "important" || o == "match-case" -> {
+                        // Harmless modifier flags
+                    }
                     o.startsWith("domain=") -> {
                         o.removePrefix("domain=").split('|').forEach { d ->
                             val clean = d.trim()
@@ -164,14 +187,19 @@ class FilterEngine {
                             else if (clean.isNotEmpty()) includeDomains.add(clean)
                         }
                     }
-                    // Skip unsupported complex options (redirect, csp, badfilter) safely
-                    o.startsWith("redirect") || o.startsWith("csp=") || o == "badfilter" -> return
+                    o.startsWith("redirect") || o.startsWith("csp=") || o == "badfilter" ||
+                        o.startsWith("removeparam") || o.startsWith("rewrite") -> return
+                    else -> hasUnsupportedOption = true
                 }
             }
         }
 
+        // Prevent cosmetic/document/unknown exception options from whitelisting whole domains
+        if (hasUnsupportedOption) return
+        if (hasCosmeticOrDocOnlyOption && !isPopup && resourceTypes.isEmpty()) return
+
         val hasSimpleOptions = thirdPartyOnly == null && resourceTypes.isEmpty() &&
-            includeDomains.isEmpty() && excludeDomains.isEmpty()
+            includeDomains.isEmpty() && excludeDomains.isEmpty() && !applyAll
 
         // Fast O(1) path for pure domain rules like ||doubleclick.net^
         if (patternPart.startsWith("||") && !patternPart.contains("*")) {
@@ -189,6 +217,7 @@ class FilterEngine {
 
             if (pureHostRule && host.isNotEmpty() && hasSimpleOptions) {
                 when {
+                    isException && isPopup -> allowedPopupHosts.add(host)
                     isException -> allowedHosts.add(host)
                     isPopup -> blockedPopupHosts.add(host)
                     else -> blockedHosts.add(host)
@@ -197,14 +226,15 @@ class FilterEngine {
                 return
             }
 
+            val trimmedRest = rest.removePrefix("^")
             val rule = NetworkRule(
                 rawPattern = line,
                 isException = isException,
                 domainAnchor = host,
-                needle = rest.removePrefix("^"),
-                regex = compileWildcardIfNeeded(rest.removePrefix("^")),
+                needle = trimmedRest.lowercase(),
+                regex = compileWildcardIfNeeded(trimmedRest.lowercase()),
                 thirdPartyOnly = thirdPartyOnly,
-                isPopupRule = isPopup,
+                isPopupRule = isPopup && !applyAll,
                 resourceTypes = resourceTypes,
                 includeDomains = includeDomains,
                 excludeDomains = excludeDomains
@@ -214,17 +244,23 @@ class FilterEngine {
             return
         }
 
+        // Skip raw regex syntax (/.../) if present in external EasyList lists to avoid malformed literal needles
+        if (patternPart.length > 2 && patternPart.startsWith("/") && patternPart.endsWith("/")) {
+            return
+        }
+
         val needle = patternPart.trim('*')
         if (needle.isEmpty()) return
 
+        val normalizedNeedle = needle.lowercase()
         val rule = NetworkRule(
             rawPattern = line,
             isException = isException,
             domainAnchor = null,
-            needle = needle.lowercase(),
-            regex = compileWildcardIfNeeded(needle.lowercase()),
+            needle = normalizedNeedle,
+            regex = compileWildcardIfNeeded(normalizedNeedle, supportAnchors = true),
             thirdPartyOnly = thirdPartyOnly,
-            isPopupRule = isPopup,
+            isPopupRule = isPopup && !applyAll,
             resourceTypes = resourceTypes,
             includeDomains = includeDomains,
             excludeDomains = excludeDomains
@@ -233,16 +269,35 @@ class FilterEngine {
         ruleCount++
     }
 
-    private fun compileWildcardIfNeeded(pattern: String): Regex? {
-        if (!pattern.contains('*') && !pattern.contains('^')) return null
+    private fun compileWildcardIfNeeded(pattern: String, supportAnchors: Boolean = false): Regex? {
+        val needsRegex = pattern.contains('*') || pattern.contains('^') ||
+            (supportAnchors && (pattern.startsWith("|") || pattern.endsWith("|")))
+        if (!needsRegex) return null
+
+        var p = pattern
         val sb = StringBuilder()
-        for (ch in pattern) {
+        if (supportAnchors && p.startsWith("||")) {
+            sb.append("(?:^|https?://(?:[^/?#]+\\.)?)")
+            p = p.removePrefix("||")
+        } else if (supportAnchors && p.startsWith("|")) {
+            sb.append("^")
+            p = p.removePrefix("|")
+        }
+        val anchorEnd = supportAnchors && p.endsWith("|")
+        if (anchorEnd) {
+            p = p.removeSuffix("|")
+        }
+
+        for (ch in p) {
             when (ch) {
                 '*' -> sb.append(".*")
                 '^' -> sb.append("(?:[^a-zA-Z0-9_.%-]|$)")
                 '.', '?', '+', '(', ')', '[', ']', '{', '}', '\\', '$', '|' -> sb.append('\\').append(ch)
                 else -> sb.append(ch)
             }
+        }
+        if (anchorEnd) {
+            sb.append("$")
         }
         return runCatching { Regex(sb.toString(), RegexOption.IGNORE_CASE) }.getOrNull()
     }
@@ -262,21 +317,26 @@ class FilterEngine {
 
     private fun extractBestToken(text: String): String? {
         var best: String? = null
+        var fallback: String? = null
         val sb = StringBuilder()
+        fun consider(tok: String) {
+            if (tok.length < 3) return
+            if (tok in COMMON_GENERIC_TOKENS) {
+                if (fallback == null || tok.length > fallback!!.length) fallback = tok
+            } else if (best == null || tok.length > best!!.length) {
+                best = tok
+            }
+        }
         for (ch in text) {
             if (ch.isLetterOrDigit()) {
                 sb.append(ch.lowercaseChar())
             } else {
-                if (sb.length >= 3 && (best == null || sb.length > best.length)) {
-                    best = sb.toString()
-                }
+                if (sb.length >= 3) consider(sb.toString())
                 sb.setLength(0)
             }
         }
-        if (sb.length >= 3 && (best == null || sb.length > best.length)) {
-            best = sb.toString()
-        }
-        return best
+        if (sb.length >= 3) consider(sb.toString())
+        return best ?: fallback
     }
 
     fun evaluateRequest(
@@ -301,7 +361,10 @@ class FilterEngine {
         }
 
         // 2. Allowlist check first (O(1) host chain + token rules)
-        if (matchesHostChain(reqHost, allowedHosts)) return MatchResult.Allow
+        if (!isPopupNavigation && matchesHostChain(reqHost, allowedHosts)) return MatchResult.Allow
+        if (isPopupNavigation && (matchesHostChain(reqHost, allowedPopupHosts) || matchesHostChain(reqHost, allowedHosts))) {
+            return MatchResult.Allow
+        }
         val lowerUrl = requestUrl.lowercase()
         val urlTokens = extractAllTokens(lowerUrl)
         if (matchesIndexedRules(urlTokens, allowTokenRules, allowFallbackRules, lowerUrl, reqHost, cleanPageHost, isThirdParty, resourceType, isPopupNavigation)) {
@@ -487,5 +550,8 @@ class FilterEngine {
 
     companion object {
         private const val MAX_GLOBAL_COSMETIC_SELECTORS = 500
+        private val COMMON_GENERIC_TOKENS = setOf(
+            "http", "https", "www", "com", "net", "org", "html", "htm", "php", "asp", "jsp", "cdn", "static"
+        )
     }
 }
