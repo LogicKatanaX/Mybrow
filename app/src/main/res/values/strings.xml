@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Mybrow</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_channel_desc">Active and completed file &amp; video downloads</string>
+</resources>

@@ -1,0 +1,1195 @@
+package com.mybrow.app.ui
+
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VpnLock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mybrow.app.browser.BrowserEvent
+import com.mybrow.app.browser.BrowserTab
+import com.mybrow.app.browser.FullscreenVideoState
+import com.mybrow.app.data.DohProvider
+import com.mybrow.app.data.HOME_SCREEN_URL
+import com.mybrow.app.data.ProxyMode
+import com.mybrow.app.network.VpnStatus
+
+@Composable
+fun MybrowRootScreen(
+    viewModel: BrowserViewModel,
+    initialOpenDownloads: Boolean,
+    onConsumeOpenDownloads: () -> Unit,
+    onRequestStartBuiltInVpn: () -> Unit
+) {
+    val context = LocalContext.current
+    val tabs by viewModel.tabs.collectAsState()
+    val activeTab by viewModel.activeTab.collectAsState()
+    val preferences by viewModel.preferences.collectAsState()
+    val siteRules by viewModel.siteRules.collectAsState()
+    val detectedVideos by viewModel.detectedVideosForActiveTab.collectAsState()
+    val activeDownloads by viewModel.activeDownloads.collectAsState()
+    val completedDownloads by viewModel.completedDownloads.collectAsState()
+    val bookmarks by viewModel.bookmarks.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val ruleCount by viewModel.adBlockRuleCount.collectAsState()
+    val isUpdatingFilters by viewModel.isUpdatingFilters.collectAsState()
+    val lastDohError by viewModel.lastDohError.collectAsState()
+    val diagnosticState by viewModel.diagnosticState.collectAsState()
+    val isDiagnosing by viewModel.isDiagnosing.collectAsState()
+    val vpnStatus by viewModel.vpnStatus.collectAsState()
+    val vpnHasConfig by viewModel.vpnHasConfig.collectAsState()
+    val vpnConfigSummary by viewModel.vpnConfigSummary.collectAsState()
+    val vpnLastError by viewModel.vpnLastError.collectAsState()
+    val fullscreenVideo by viewModel.fullscreenVideo.collectAsState()
+
+    var showDownloads by remember(initialOpenDownloads) { mutableStateOf(initialOpenDownloads) }
+    var playerRequest by remember { mutableStateOf<PlayerRequest?>(null) }
+    var popupDialogWebView by remember { mutableStateOf<WebView?>(null) }
+    var externalIntentPending by remember { mutableStateOf<String?>(null) }
+    var pendingSiteIssue by remember { mutableStateOf<BrowserEvent.SiteAccessIssue?>(null) }
+    var showRecoverySheet by remember { mutableStateOf(false) }
+    var lastBlockedPopupUrl by remember { mutableStateOf<String?>(null) }
+
+    var showAdBlockSheet by remember { mutableStateOf(false) }
+    var showVideoSheet by remember { mutableStateOf(false) }
+    var showTabsSheet by remember { mutableStateOf(false) }
+    var showBookmarksSheet by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showFindBar by remember { mutableStateOf(false) }
+    var isOmniboxFocused by remember { mutableStateOf(false) }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val omniboxFocusRequester = remember { FocusRequester() }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(activeTab?.id) {
+        pendingSiteIssue = null
+    }
+
+    LaunchedEffect(initialOpenDownloads) {
+        if (initialOpenDownloads) {
+            showDownloads = true
+            onConsumeOpenDownloads()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is BrowserEvent.PopupBlocked -> {
+                    // Silent block: record URL for optional allow in Shield sheet without sliding snackbars
+                    if (event.url.startsWith("http")) {
+                        lastBlockedPopupUrl = event.url
+                    }
+                }
+                is BrowserEvent.OpenPopupDialog -> {
+                    popupDialogWebView = event.webView
+                }
+                is BrowserEvent.ClosePopupDialog -> {
+                    popupDialogWebView = null
+                }
+                is BrowserEvent.DownloadQueued -> {
+                    snackbarHostState.showSnackbar("Downloading ${event.fileName}", duration = SnackbarDuration.Short)
+                }
+                is BrowserEvent.ConfirmExternalIntent -> {
+                    externalIntentPending = event.url
+                }
+                is BrowserEvent.SiteAccessIssue -> {
+                    if (event.isConnectionResetOrDns) {
+                        pendingSiteIssue = event
+                    }
+                }
+            }
+        }
+    }
+
+    // Hierarchical Back handling: never exits on a single accidental back or popup tab
+    BackHandler(enabled = true) {
+        when {
+            fullscreenVideo != null -> viewModel.exitFullscreenVideo()
+            playerRequest != null -> playerRequest = null
+            isOmniboxFocused -> focusManager.clearFocus()
+            popupDialogWebView != null -> {
+                val pwv = popupDialogWebView
+                if (pwv != null && pwv.canGoBack()) {
+                    pwv.goBack()
+                } else {
+                    popupDialogWebView = null
+                }
+            }
+            showDownloads -> showDownloads = false
+            showRecoverySheet -> showRecoverySheet = false
+            externalIntentPending != null -> externalIntentPending = null
+            showAdBlockSheet -> showAdBlockSheet = false
+            showVideoSheet -> showVideoSheet = false
+            showTabsSheet -> showTabsSheet = false
+            showBookmarksSheet -> showBookmarksSheet = false
+            showHistorySheet -> showHistorySheet = false
+            showSettingsSheet -> showSettingsSheet = false
+            showFindBar -> {
+                viewModel.findInPage("")
+                showFindBar = false
+            }
+            activeTab?.canGoBack == true -> viewModel.goBack()
+            activeTab?.parentTabId != null -> {
+                activeTab?.let { viewModel.closeTab(it.id) }
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2000L) {
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPressMs = now
+                    Toast.makeText(context, "Press Back again to exit", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    if (showDownloads) {
+        DownloadsScreen(
+            activeDownloads = activeDownloads,
+            completedDownloads = completedDownloads,
+            preferences = preferences,
+            onBack = { showDownloads = false },
+            onPlayVideo = { playerRequest = it },
+            onPause = viewModel::pauseDownload,
+            onResume = viewModel::resumeDownload,
+            onRetry = viewModel::retryDownload,
+            onRefreshUrl = viewModel::refreshDownloadUrl,
+            onRename = viewModel::renameDownload,
+            onCancelActive = viewModel::cancelDownload,
+            onDeleteCompleted = viewModel::deleteCompleted,
+            onEnqueueManualUrl = viewModel::enqueueManualUrl,
+            onSetThreads = viewModel::setThreadsPerDownload,
+            onSetMaxConcurrent = viewModel::setMaxConcurrentDownloads,
+            onSetWifiOnly = viewModel::setWifiOnlyDownloads
+        )
+    } else {
+        val isHomeScreen = activeTab?.url == HOME_SCREEN_URL
+        val currentHost = if (isHomeScreen) null else activeTab?.url?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+        val isBookmarked = !isHomeScreen && (activeTab?.url?.let { u -> bookmarks.any { it.url == u } } ?: false)
+        val activeAdBlock = preferences.globalAdBlockEnabled && (siteRules[currentHost?.lowercase()]?.adBlockEnabled ?: true)
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                Column(modifier = Modifier.statusBarsPadding()) {
+                    if (!preferences.bottomAddressBar) {
+                        OmniboxRow(
+                            tab = activeTab,
+                            searchEngineLabel = preferences.searchEngine.label,
+                            focusRequester = omniboxFocusRequester,
+                            onFocusChange = { isOmniboxFocused = it },
+                            detectedVideoCount = detectedVideos.size,
+                            adBlockActive = activeAdBlock,
+                            vpnConnected = vpnStatus == VpnStatus.CONNECTED,
+                            onSubmitUrl = viewModel::loadUrlOrSearch,
+                            onReloadOrStop = { if (activeTab?.isLoading == true) viewModel.stopLoading() else viewModel.reload() },
+                            onOpenAdBlock = { showAdBlockSheet = true },
+                            onOpenVideos = { showVideoSheet = true },
+                            onTapVpnBadge = {
+                                if (vpnStatus == VpnStatus.CONNECTED) viewModel.disconnectVpn() else showSettingsSheet = true
+                            }
+                        )
+                    }
+                    if (showFindBar) {
+                        FindInPageBar(
+                            onQueryChange = viewModel::findInPage,
+                            onPrev = { viewModel.findNext(false) },
+                            onNext = { viewModel.findNext(true) },
+                            onClose = {
+                                viewModel.findInPage("")
+                                showFindBar = false
+                            }
+                        )
+                    }
+                    if (activeTab?.isLoading == true) {
+                        LinearProgressIndicator(
+                            progress = { (activeTab?.progress ?: 0) / 100f },
+                            modifier = Modifier.fillMaxWidth().height(2.dp)
+                        )
+                    }
+                }
+            },
+            bottomBar = {
+                Surface(tonalElevation = 4.dp) {
+                    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                        if (preferences.bottomAddressBar) {
+                            OmniboxRow(
+                                tab = activeTab,
+                                searchEngineLabel = preferences.searchEngine.label,
+                                focusRequester = omniboxFocusRequester,
+                                onFocusChange = { isOmniboxFocused = it },
+                                detectedVideoCount = detectedVideos.size,
+                                adBlockActive = activeAdBlock,
+                                vpnConnected = vpnStatus == VpnStatus.CONNECTED,
+                                onSubmitUrl = viewModel::loadUrlOrSearch,
+                                onReloadOrStop = { if (activeTab?.isLoading == true) viewModel.stopLoading() else viewModel.reload() },
+                                onOpenAdBlock = { showAdBlockSheet = true },
+                                onOpenVideos = { showVideoSheet = true },
+                                onTapVpnBadge = {
+                                    if (vpnStatus == VpnStatus.CONNECTED) viewModel.disconnectVpn() else showSettingsSheet = true
+                                }
+                            )
+                        }
+                        BottomNavRow(
+                            tab = activeTab,
+                            tabCount = tabs.size,
+                            activeDownloadCount = activeDownloads.size,
+                            isBookmarked = isBookmarked,
+                            vpnConnected = vpnStatus == VpnStatus.CONNECTED,
+                            onBack = viewModel::goBack,
+                            onForward = viewModel::goForward,
+                            onHome = viewModel::goHome,
+                            onOpenDownloads = { showDownloads = true },
+                            onOpenTabs = { showTabsSheet = true },
+                            onToggleBookmark = {
+                                activeTab?.let { viewModel.toggleBookmark(it.title, it.url, isBookmarked) }
+                            },
+                            onOpenBookmarks = { showBookmarksSheet = true },
+                            onOpenHistory = { showHistorySheet = true },
+                            onToggleDesktop = viewModel::toggleDesktopMode,
+                            onFindInPage = { showFindBar = !showFindBar },
+                            onNewPrivateTab = { viewModel.createNewTab(incognito = true) },
+                            onToggleVpn = {
+                                if (vpnStatus == VpnStatus.CONNECTED || vpnStatus == VpnStatus.CONNECTING) {
+                                    viewModel.disconnectVpn()
+                                } else if (vpnHasConfig) {
+                                    onRequestStartBuiltInVpn()
+                                } else {
+                                    showSettingsSheet = true
+                                }
+                            },
+                            onOpenSettings = { showSettingsSheet = true }
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                activeTab?.let { current ->
+                    if (isHomeScreen) {
+                        GoogleHomeScreen(
+                            searchEngine = preferences.searchEngine,
+                            isIncognito = current.isIncognito,
+                            adBlockActive = activeAdBlock,
+                            vpnConnected = vpnStatus == VpnStatus.CONNECTED,
+                            bookmarks = bookmarks,
+                            onFocusSearchBar = {
+                                omniboxFocusRequester.requestFocus()
+                                keyboardController?.show()
+                            },
+                            onOpenUrl = viewModel::loadUrlOrSearch,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        WebViewHostContainer(
+                            tabId = current.id,
+                            getOrCreateWebView = viewModel::getOrCreateWebView,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                // Static, non-sliding compact recovery chip only when connection reset/DNS fails
+                pendingSiteIssue?.let { issue ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = RoundedCornerShape(20.dp),
+                        tonalElevation = 4.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        ) {
+                            Text(
+                                text = "${issue.reason} · Fix",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.clickable { showRecoverySheet = true }
+                            )
+                            IconButton(
+                                onClick = { pendingSiteIssue = null },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Built-in floating Video Downloader button overlaid on active web pages (hidden on Google Home Screen)
+                if (!isHomeScreen) {
+                    if (detectedVideos.isNotEmpty()) {
+                        ExtendedFloatingActionButton(
+                            onClick = { showVideoSheet = true },
+                            icon = { Icon(Icons.Default.FileDownload, contentDescription = "Downloadable Videos") },
+                            text = { Text("Videos (${detectedVideos.size})") },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 14.dp, bottom = 14.dp)
+                        )
+                    } else {
+                        FloatingActionButton(
+                            onClick = {
+                                viewModel.triggerDeepVideoScan()
+                                showVideoSheet = true
+                            },
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 14.dp, bottom = 14.dp)
+                                .size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = "Downloadable Videos"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showAdBlockSheet) {
+            AdBlockControlSheet(
+                currentHost = currentHost,
+                tab = activeTab,
+                preferences = preferences,
+                siteRule = currentHost?.lowercase()?.let { siteRules[it] },
+                loadedRuleCount = ruleCount,
+                isUpdatingFilters = isUpdatingFilters,
+                lastBlockedPopupUrl = lastBlockedPopupUrl,
+                onAllowLastPopup = { url ->
+                    lastBlockedPopupUrl = null
+                    showAdBlockSheet = false
+                    viewModel.allowAndOpenPopupUrl(url)
+                },
+                onDismiss = { showAdBlockSheet = false },
+                onToggleSiteAdBlock = viewModel::toggleSiteAdBlock,
+                onToggleSitePopupGuard = viewModel::toggleSitePopupGuard,
+                onSetGlobalAdBlock = viewModel::setGlobalAdBlock,
+                onSetGlobalAntiAdblock = viewModel::setGlobalAntiAdblock,
+                onSetGlobalPopupGuard = viewModel::setGlobalPopupGuard,
+                onUpdateFilterLists = {
+                    viewModel.updateFilterLists { res ->
+                        val msg = res.fold(
+                            onSuccess = { "Updated: $it active rules" },
+                            onFailure = { "Update failed: ${it.message}" }
+                        )
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        }
+
+        if (showVideoSheet) {
+            DetectedVideosSheet(
+                videos = detectedVideos,
+                onDismiss = { showVideoSheet = false },
+                onRescan = viewModel::triggerDeepVideoScan,
+                onOpenDownloads = {
+                    showVideoSheet = false
+                    showDownloads = true
+                },
+                onDownload = { video, variant ->
+                    viewModel.downloadDetectedVideo(video, variant)
+                },
+                onPlay = { video, variant ->
+                    showVideoSheet = false
+                    playerRequest = PlayerRequest(
+                        title = video.title,
+                        uri = variant?.url ?: video.url,
+                        referer = video.referer,
+                        userAgent = video.userAgent,
+                        cookies = video.cookies
+                    )
+                }
+            )
+        }
+
+        if (showTabsSheet) {
+            TabsSwitcherSheet(
+                tabs = tabs,
+                activeTabId = activeTab?.id,
+                onDismiss = { showTabsSheet = false },
+                onSelectTab = viewModel::selectTab,
+                onCloseTab = viewModel::closeTab,
+                onNewTab = { incognito -> viewModel.createNewTab(incognito = incognito) }
+            )
+        }
+
+        if (showBookmarksSheet) {
+            BookmarksSheet(
+                bookmarks = bookmarks,
+                onDismiss = { showBookmarksSheet = false },
+                onOpenUrl = viewModel::loadUrlOrSearch,
+                onRemoveBookmark = { viewModel.toggleBookmark(it.title, it.url, true) }
+            )
+        }
+
+        if (showHistorySheet) {
+            HistorySheet(
+                history = history,
+                onDismiss = { showHistorySheet = false },
+                onOpenUrl = viewModel::loadUrlOrSearch,
+                onDeleteItem = viewModel::deleteHistoryItem,
+                onClearAll = viewModel::clearHistory
+            )
+        }
+
+        if (showSettingsSheet) {
+            BrowserSettingsSheet(
+                preferences = preferences,
+                lastDohError = lastDohError,
+                vpnStatus = vpnStatus,
+                vpnHasConfig = vpnHasConfig,
+                vpnSummary = vpnConfigSummary,
+                vpnLastError = vpnLastError,
+                isOrbotInstalled = viewModel.isOrbotInstalled(),
+                isWarpInstalled = viewModel.isWarpInstalled(),
+                onDismiss = { showSettingsSheet = false },
+                onSetSearchEngine = viewModel::setSearchEngine,
+                onSetNativeHomeScreen = viewModel::setNativeHomeScreen,
+                onSetBottomBar = viewModel::setBottomAddressBar,
+                onSetForceDark = viewModel::setForceDarkWeb,
+                onSetDohProvider = viewModel::setDohProvider,
+                onSetStrictDoh = viewModel::setStrictDoh,
+                onSetProxyMode = viewModel::setProxyMode,
+                onSetCustomProxy = viewModel::setCustomProxy,
+                onTestProxy = viewModel::testProxyReachable,
+                onSaveVpnConfig = viewModel::saveVpnConfig,
+                onClearVpnConfig = viewModel::clearVpnConfig,
+                onConnectVpn = onRequestStartBuiltInVpn,
+                onDisconnectVpn = viewModel::disconnectVpn,
+                onLaunchOrbot = {
+                    if (!viewModel.launchOrbotApp()) {
+                        Toast.makeText(context, "Orbot app not found", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onLaunchWarp = {
+                    if (!viewModel.launchWarpApp()) {
+                        Toast.makeText(context, "1.1.1.1 WARP app not found", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onOpenVpnSettings = viewModel::openAndroidVpnSettings,
+                onOpenNetworkSettings = viewModel::openAndroidNetworkSettings
+            )
+        }
+
+        if (showRecoverySheet) {
+            pendingSiteIssue?.let { issue ->
+                SiteAccessRecoverySheet(
+                    issue = issue,
+                    currentDoh = preferences.dohProvider,
+                    diagnostic = diagnosticState,
+                    isDiagnosing = isDiagnosing,
+                    vpnHasConfig = vpnHasConfig,
+                    vpnStatus = vpnStatus,
+                    isOrbotInstalled = viewModel.isOrbotInstalled(),
+                    isWarpInstalled = viewModel.isWarpInstalled(),
+                    onRunDiagnostic = viewModel::runConnectionDiagnostic,
+                    onDismiss = { showRecoverySheet = false },
+                    onEnableCloudflareDohAndRetry = {
+                        showRecoverySheet = false
+                        pendingSiteIssue = null
+                        viewModel.enableDohAndRetry(DohProvider.CLOUDFLARE, issue.url)
+                    },
+                    onConnectBuiltInVpn = {
+                        showRecoverySheet = false
+                        onRequestStartBuiltInVpn()
+                    },
+                    onClearSiteDataPrivate = {
+                        showRecoverySheet = false
+                        pendingSiteIssue = null
+                        viewModel.clearSiteDataAndRetry(issue.url, openInPrivate = true)
+                    },
+                    onOpenNetworkSettingsSheet = {
+                        showRecoverySheet = false
+                        showSettingsSheet = true
+                    },
+                    onEnableOrbotAndLaunch = {
+                        viewModel.setProxyMode(ProxyMode.ORBOT)
+                        showRecoverySheet = false
+                        viewModel.launchOrbotApp()
+                    },
+                    onLaunchWarp = {
+                        showRecoverySheet = false
+                        viewModel.launchWarpApp()
+                    },
+                    onOpenVpnSettings = {
+                        showRecoverySheet = false
+                        viewModel.openAndroidVpnSettings()
+                    }
+                )
+            }
+        }
+    }
+
+    popupDialogWebView?.let { dialogWv ->
+        PopupWebViewDialog(
+            webView = dialogWv,
+            onClose = {
+                popupDialogWebView = null
+            }
+        )
+    }
+
+    externalIntentPending?.let { intentUrl ->
+        AlertDialog(
+            onDismissRequest = { externalIntentPending = null },
+            title = { Text("Open external app?") },
+            text = { Text(intentUrl, maxLines = 3) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.launchExternalUri(intentUrl)
+                    externalIntentPending = null
+                }) { Text("Open") }
+            },
+            dismissButton = {
+                TextButton(onClick = { externalIntentPending = null }) { Text("Block") }
+            }
+        )
+    }
+
+    playerRequest?.let { req ->
+        Media3PlayerDialog(request = req, onDismiss = { playerRequest = null })
+    }
+
+    fullscreenVideo?.let { fs ->
+        FullscreenWebVideoOverlay(
+            state = fs,
+            onExit = viewModel::exitFullscreenVideo
+        )
+    }
+}
+
+@Composable
+private fun FullscreenWebVideoOverlay(
+    state: FullscreenVideoState,
+    onExit: () -> Unit
+) {
+    val context = LocalContext.current
+    val localView = LocalView.current
+
+    DisposableEffect(state.customView) {
+        val activity = context as? Activity
+        val window = activity?.window
+        val controller = if (window != null) {
+            WindowCompat.getInsetsController(window, localView)
+        } else null
+
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        controller?.apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            (state.customView.parent as? ViewGroup)?.removeView(state.customView)
+        }
+    }
+
+    BackHandler { onExit() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+            },
+            update = { container ->
+                val custom = state.customView
+                if (container.getChildAt(0) !== custom) {
+                    container.removeAllViews()
+                    (custom.parent as? ViewGroup)?.removeView(custom)
+                    container.addView(
+                        custom,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WebViewHostContainer(
+    tabId: String,
+    getOrCreateWebView: (String) -> WebView,
+    modifier: Modifier = Modifier
+) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            FrameLayout(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+        },
+        update = { container ->
+            val target = getOrCreateWebView(tabId)
+            val currentChild = container.getChildAt(0)
+            if (currentChild !== target) {
+                container.removeAllViews()
+                (target.parent as? ViewGroup)?.removeView(target)
+                container.addView(
+                    target,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun OmniboxRow(
+    tab: BrowserTab?,
+    searchEngineLabel: String,
+    focusRequester: FocusRequester,
+    onFocusChange: (Boolean) -> Unit,
+    detectedVideoCount: Int,
+    adBlockActive: Boolean,
+    vpnConnected: Boolean,
+    onSubmitUrl: (String) -> Unit,
+    onReloadOrStop: () -> Unit,
+    onOpenAdBlock: () -> Unit,
+    onOpenVideos: () -> Unit,
+    onTapVpnBadge: () -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+    val rawUrl = tab?.url.orEmpty()
+    val displayUrl = if (rawUrl == HOME_SCREEN_URL) "" else rawUrl
+    var addressValue by remember(tab?.id, displayUrl) {
+        mutableStateOf(TextFieldValue(displayUrl))
+    }
+    var isFocused by remember { mutableStateOf(false) }
+    val isHttps = displayUrl.startsWith("https://", ignoreCase = true)
+
+    Surface(tonalElevation = 3.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onOpenAdBlock, modifier = Modifier.size(38.dp)) {
+                BadgedBox(
+                    badge = {
+                        val blocked = tab?.blockedAdsCount ?: 0
+                        if (blocked > 0) {
+                            Badge { Text(if (blocked > 99) "99+" else "$blocked") }
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = "AdBlock Shield",
+                        tint = if (adBlockActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable { focusRequester.requestFocus() }
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+                    .then(
+                        if (isFocused) {
+                            Modifier.border(
+                                width = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(24.dp)
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = when {
+                            tab?.isIncognito == true -> Icons.Default.VisibilityOff
+                            isFocused -> Icons.Default.Search
+                            isHttps -> Icons.Default.Lock
+                            else -> Icons.Default.Search
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = when {
+                            tab?.isIncognito == true || isFocused -> MaterialTheme.colorScheme.primary
+                            isHttps -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (addressValue.text.isEmpty()) {
+                            Text(
+                                text = "Search $searchEngineLabel or type URL",
+                                style = TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 14.sp
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                        BasicTextField(
+                            value = addressValue,
+                            onValueChange = { addressValue = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = {
+                                val submitted = addressValue.text.trim()
+                                if (submitted.isNotEmpty()) {
+                                    onSubmitUrl(submitted)
+                                }
+                                focusManager.clearFocus()
+                            }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { state ->
+                                    val gainedFocus = state.isFocused && !isFocused
+                                    val lostFocus = !state.isFocused && isFocused
+                                    isFocused = state.isFocused
+                                    onFocusChange(state.isFocused)
+                                    if (gainedFocus) {
+                                        // Clear URL immediately on tap so user can type cleanly
+                                        addressValue = TextFieldValue("")
+                                    } else if (lostFocus) {
+                                        // Restore current URL if focus dismissed without submitting
+                                        addressValue = TextFieldValue(displayUrl)
+                                    }
+                                }
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    if (isFocused && addressValue.text.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Clear",
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { addressValue = TextFieldValue("") },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (isFocused && displayUrl.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Edit current URL",
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable {
+                                    addressValue = TextFieldValue(displayUrl, selection = TextRange(displayUrl.length))
+                                },
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    } else if (displayUrl.isNotEmpty()) {
+                        Icon(
+                            if (tab?.isLoading == true) Icons.Default.Close else Icons.Default.Refresh,
+                            contentDescription = if (tab?.isLoading == true) "Stop" else "Reload",
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { onReloadOrStop() },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (vpnConnected) {
+                Spacer(Modifier.width(4.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.clickable { onTapVpnBadge() }
+                ) {
+                    Text(
+                        text = "VPN",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            IconButton(onClick = onOpenVideos, modifier = Modifier.size(38.dp)) {
+                BadgedBox(
+                    badge = {
+                        if (detectedVideoCount > 0) {
+                            Badge { Text("$detectedVideoCount") }
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VideoLibrary,
+                        contentDescription = "Detected Videos",
+                        tint = if (detectedVideoCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavRow(
+    tab: BrowserTab?,
+    tabCount: Int,
+    activeDownloadCount: Int,
+    isBookmarked: Boolean,
+    vpnConnected: Boolean,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+    onHome: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenTabs: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onOpenBookmarks: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onToggleDesktop: () -> Unit,
+    onFindInPage: () -> Unit,
+    onNewPrivateTab: () -> Unit,
+    onToggleVpn: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack, enabled = tab?.canGoBack == true, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        IconButton(onClick = onForward, enabled = tab?.canGoForward == true, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
+        }
+        IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Default.Home, contentDescription = "Home")
+        }
+        IconButton(onClick = onOpenDownloads, modifier = Modifier.size(40.dp)) {
+            BadgedBox(
+                badge = {
+                    if (activeDownloadCount > 0) {
+                        Badge { Text("$activeDownloadCount") }
+                    }
+                }
+            ) {
+                Icon(Icons.Default.Download, contentDescription = "Downloads Manager")
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(1.8.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(6.dp))
+                .clickable { onOpenTabs() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (tabCount > 99) "99+" else "$tabCount",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Box {
+            IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Menu")
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (isBookmarked) "Remove Bookmark" else "Add Bookmark") },
+                    leadingIcon = { Icon(if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null) },
+                    onClick = { showMenu = false; onToggleBookmark() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Bookmarks") },
+                    leadingIcon = { Icon(Icons.Default.Bookmark, null) },
+                    onClick = { showMenu = false; onOpenBookmarks() }
+                )
+                DropdownMenuItem(
+                    text = { Text("History") },
+                    leadingIcon = { Icon(Icons.Default.History, null) },
+                    onClick = { showMenu = false; onOpenHistory() }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (tab?.isDesktopMode == true) "Mobile Site" else "Desktop Site") },
+                    leadingIcon = { Icon(Icons.Default.Computer, null) },
+                    onClick = { showMenu = false; onToggleDesktop() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Find in Page") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    onClick = { showMenu = false; onFindInPage() }
+                )
+                DropdownMenuItem(
+                    text = { Text("New Private Tab") },
+                    leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
+                    onClick = { showMenu = false; onNewPrivateTab() }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (vpnConnected) "VPN: Connected (Tap to Off)" else "Built-in VPN") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.VpnLock,
+                            null,
+                            tint = if (vpnConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = { showMenu = false; onToggleVpn() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Settings") },
+                    leadingIcon = { Icon(Icons.Default.Settings, null) },
+                    onClick = { showMenu = false; onOpenSettings() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FindInPageBar(
+    onQueryChange: (String) -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    Surface(tonalElevation = 2.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it; onQueryChange(it) },
+                placeholder = { Text("Find in page") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onPrev) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous") }
+            IconButton(onClick = onNext) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next") }
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Close find") }
+        }
+    }
+}
+
+@Composable
+private fun PopupWebViewDialog(
+    webView: WebView,
+    onClose: () -> Unit
+) {
+    DisposableEffect(webView) {
+        onDispose {
+            runCatching {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BackHandler {
+            if (webView.canGoBack()) {
+                webView.goBack()
+            } else {
+                onClose()
+            }
+        }
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = webView.title?.takeIf { it.isNotBlank() } ?: "Popup Window",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "Close popup")
+                    }
+                }
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = {
+                        (webView.parent as? ViewGroup)?.removeView(webView)
+                        webView
+                    }
+                )
+            }
+        }
+    }
+}
