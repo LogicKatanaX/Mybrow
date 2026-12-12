@@ -1,6 +1,12 @@
 # Mybrow
 
+[![Latest Release](https://img.shields.io/github/v/release/LogicKatanaX/Mybrow?label=Download%20APK)](https://github.com/LogicKatanaX/Mybrow/releases/latest)
+![Android](https://img.shields.io/badge/Android-11%2B%20(API%2030%2B)-3DDC84)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF)
+
 A lightweight, memory-efficient **Android 11+ (`minSdk 30`)** privacy browser built with **Kotlin**, **Jetpack Compose**, and **Android System WebView**. Designed for low-RAM responsiveness, integrated content filtering, network-resilient browsing, and multi-threaded video/file downloading.
+
+> **Install Universal APK:** Download `Mybrow-v1.0.0-universal.apk` from [GitHub Releases](https://github.com/LogicKatanaX/Mybrow/releases/latest) — compatible with Android 11+ across **Samsung One UI**, Pixel, Realme, Xiaomi, and other OEM devices (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
 
 ---
 
