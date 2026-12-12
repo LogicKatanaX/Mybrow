@@ -2,6 +2,7 @@ package com.mybrow.app.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -94,6 +98,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -682,6 +687,13 @@ fun MybrowRootScreen(
     }
 }
 
+internal fun nextManualFullscreenOrientation(isCurrentlyLandscape: Boolean): Int =
+    if (isCurrentlyLandscape) {
+        ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+    }
+
 @Composable
 private fun FullscreenWebVideoOverlay(
     state: FullscreenVideoState,
@@ -689,6 +701,10 @@ private fun FullscreenWebVideoOverlay(
 ) {
     val context = LocalContext.current
     val localView = LocalView.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var requestedFullscreenOrientation by remember(state.customView) {
+        mutableStateOf(ActivityInfo.SCREEN_ORIENTATION_USER)
+    }
 
     DisposableEffect(state.customView) {
         val activity = context as? Activity
@@ -702,7 +718,6 @@ private fun FullscreenWebVideoOverlay(
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
 
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -710,6 +725,12 @@ private fun FullscreenWebVideoOverlay(
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             (state.customView.parent as? ViewGroup)?.removeView(state.customView)
         }
+    }
+
+    DisposableEffect(state.customView, requestedFullscreenOrientation) {
+        val activity = context as? Activity
+        activity?.requestedOrientation = requestedFullscreenOrientation
+        onDispose { }
     }
 
     BackHandler { onExit() }
@@ -744,6 +765,27 @@ private fun FullscreenWebVideoOverlay(
                 }
             }
         )
+
+        IconButton(
+            onClick = {
+                requestedFullscreenOrientation = nextManualFullscreenOrientation(isLandscape)
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .displayCutoutPadding()
+                .statusBarsPadding()
+                .padding(14.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f))
+        ) {
+            Icon(
+                imageVector = Icons.Default.ScreenRotation,
+                contentDescription = "Rotate fullscreen video",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
