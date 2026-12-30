@@ -43,6 +43,7 @@ class HlsDownloader(
 
         try {
             var mediaPlaylistUrl = entity.url
+            var selectedAudioUrl = entity.audioUrl
             var playlistText = fetchText(mediaPlaylistUrl, entity)
                 ?: error("Failed to fetch HLS playlist")
 
@@ -50,6 +51,9 @@ class HlsDownloader(
             if (parsed.isMaster) {
                 val chosen = parsed.variants.firstOrNull() ?: error("Master playlist has no variants")
                 mediaPlaylistUrl = chosen.url
+                if (selectedAudioUrl.isNullOrBlank()) {
+                    selectedAudioUrl = chosen.audioUrl
+                }
                 playlistText = fetchText(mediaPlaylistUrl, entity)
                     ?: error("Failed to fetch HLS variant playlist")
                 parsed = M3u8Parser.parse(mediaPlaylistUrl, playlistText)
@@ -125,11 +129,11 @@ class HlsDownloader(
             }
 
             // Optional separate audio track
-            var combinedAudioFile: File? = null
-            if (!entity.audioUrl.isNullOrBlank()) {
-                val audioText = fetchText(entity.audioUrl, entity)
+            val orderedAudioFiles = mutableListOf<File>()
+            if (!selectedAudioUrl.isNullOrBlank()) {
+                val audioText = fetchText(selectedAudioUrl, entity)
                 if (audioText != null) {
-                    val audioParsed = M3u8Parser.parse(entity.audioUrl, audioText)
+                    val audioParsed = M3u8Parser.parse(selectedAudioUrl, audioText)
                     if (!audioParsed.isMaster && audioParsed.segments.isNotEmpty() && !audioParsed.isEncryptedDrm) {
                         audioParsed.segments.mapIndexed { idx, seg ->
                             async(Dispatchers.IO) {
@@ -137,18 +141,24 @@ class HlsDownloader(
                                 val f = File(audioSegDir, "aud_${idx.toString().padStart(6, '0')}.ts")
                                 if (!f.exists()) {
                                     semaphore.withPermit {
-                                        fetchBytesWithRetry(seg.url, entity)?.let { f.writeBytes(it) }
+                                        var audBytes = fetchBytesWithRetry(seg.url, entity)
+                                        val key = seg.key
+                                        if (audBytes != null && key != null &&
+                                            key.method.equals("AES-128", ignoreCase = true) && key.uri != null
+                                        ) {
+                                            val keyBytes = keyCache.getOrPut(key.uri) {
+                                                fetchBytesWithRetry(key.uri, entity) ?: error("Failed AES audio key")
+                                            }
+                                            audBytes = decryptAes128(audBytes, keyBytes, key.ivHex, seg.sequenceNumber)
+                                        }
+                                        audBytes?.let { f.writeBytes(it) }
                                     }
                                 }
                             }
                         }.awaitAll()
-                        combinedAudioFile = File(tempDir, "audio_combined.ts")
-                        concatenateFiles(
-                            files = (0 until audioParsed.segments.size).map {
-                                File(audioSegDir, "aud_${it.toString().padStart(6, '0')}.ts")
-                            },
-                            dest = combinedAudioFile
-                        )
+                        for (i in 0 until audioParsed.segments.size) {
+                            orderedAudioFiles.add(File(audioSegDir, "aud_${i.toString().padStart(6, '0')}.ts"))
+                        }
                     }
                 }
             }
@@ -159,24 +169,37 @@ class HlsDownloader(
 
             downloadDao.updateStatus(entity.id, DownloadStatus.MERGING)
 
+            val orderedVideoFiles = (0 until totalSegs).map { i ->
+                File(videoSegDir, "seg_${i.toString().padStart(6, '0')}.ts")
+            }
+            val outputMp4 = File(tempDir, "output.mp4")
+
+            // Remux segment-by-segment into a single standard non-fragmented MP4 (with monotonic PTS)
+            var remuxed = Mp4Remuxer.remuxSegmentsToMp4(
+                videoSegments = orderedVideoFiles,
+                audioSegments = orderedAudioFiles,
+                outputMp4 = outputMp4,
+                initSegment = initFile
+            )
+
+            // Fallback: concatenate and attempt single-stream remux if segment extractor rejected individual chunks
             val combinedVideoFile = File(tempDir, "video_combined.ts")
-            val orderedSegments = buildList {
-                if (initFile != null) add(initFile)
-                for (i in 0 until totalSegs) {
-                    add(File(videoSegDir, "seg_${i.toString().padStart(6, '0')}.ts"))
+            if (!remuxed) {
+                val toConcat = buildList {
+                    if (initFile != null) add(initFile)
+                    addAll(orderedVideoFiles)
+                }
+                concatenateFiles(toConcat, combinedVideoFile)
+                val combinedAudioFile = if (orderedAudioFiles.isNotEmpty()) {
+                    File(tempDir, "audio_combined.ts").also { concatenateFiles(orderedAudioFiles, it) }
+                } else null
+                remuxed = Mp4Remuxer.remuxToMp4(combinedVideoFile, combinedAudioFile, outputMp4)
+                if (!remuxed && initFile != null) {
+                    remuxed = combinedVideoFile.renameTo(outputMp4)
                 }
             }
-            concatenateFiles(orderedSegments, combinedVideoFile)
 
-            val outputMp4 = File(tempDir, "output.mp4")
-            val remuxed = if (initFile == null) {
-                Mp4Remuxer.remuxToMp4(combinedVideoFile, combinedAudioFile, outputMp4)
-            } else {
-                // fMP4 init + m4s already form an MP4 byte stream
-                combinedVideoFile.renameTo(outputMp4)
-            }
-
-            val finalFile = if (remuxed && outputMp4.exists()) outputMp4 else combinedVideoFile
+            val finalFile = if (remuxed && outputMp4.exists() && outputMp4.length() > 0L) outputMp4 else combinedVideoFile
             val finalSize = finalFile.length()
             val finalName = if (finalFile == outputMp4) ensureMp4Extension(entity.fileName) else entity.fileName.substringBeforeLast('.') + ".ts"
             val finalMime = if (finalFile == outputMp4) "video/mp4" else "video/mp2t"

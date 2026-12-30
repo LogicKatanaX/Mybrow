@@ -1,6 +1,7 @@
 package com.mybrow.app.ui
 
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -44,8 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mybrow.app.R
 import com.mybrow.app.data.BookmarkEntity
 import com.mybrow.app.data.SearchEngine
+import com.mybrow.app.ui.theme.MybrowPalette
 
 private data class QuickShortcut(
     val title: String,
@@ -55,25 +60,23 @@ private data class QuickShortcut(
 )
 
 private val defaultQuickShortcuts = listOf(
-    QuickShortcut("Google", "https://www.google.com", "G", Color(0xFF4285F4)),
-    QuickShortcut("YouTube", "https://m.youtube.com", "Y", Color(0xFFFF0000)),
-    QuickShortcut("Gmail", "https://mail.google.com", "M", Color(0xFFEA4335)),
-    QuickShortcut("Wikipedia", "https://en.m.wikipedia.org", "W", Color(0xFF54595D)),
-    QuickShortcut("News", "https://news.google.com", "N", Color(0xFF34A853)),
-    QuickShortcut("Images", "https://images.google.com", "I", Color(0xFFFBBC05)),
-    QuickShortcut("Reddit", "https://www.reddit.com", "R", Color(0xFFFF4500)),
-    QuickShortcut("GitHub", "https://github.com", "G", Color(0xFF24292E))
+    QuickShortcut("Google", "https://www.google.com", "G", MybrowPalette.ElectricCyan),
+    QuickShortcut("YouTube", "https://m.youtube.com", "Y", Color(0xFFFF5F7E)),
+    QuickShortcut("Gmail", "https://mail.google.com", "M", MybrowPalette.NeonTentacle),
+    QuickShortcut("Wikipedia", "https://en.m.wikipedia.org", "W", MybrowPalette.SeafoamMist),
+    QuickShortcut("News", "https://news.google.com", "N", Color(0xFF34D399)),
+    QuickShortcut("Images", "https://images.google.com", "I", Color(0xFFFBBF24)),
+    QuickShortcut("Reddit", "https://www.reddit.com", "R", Color(0xFFFF7849)),
+    QuickShortcut("GitHub", "https://github.com", "G", MybrowPalette.PelagicSlate)
 )
 
 private val shortcutPalette = listOf(
-    Color(0xFF4285F4),
-    Color(0xFFEA4335),
-    Color(0xFF34A853),
-    Color(0xFF9C27B0),
-    Color(0xFF00897B),
-    Color(0xFFEF6C00),
-    Color(0xFF3949AB),
-    Color(0xFF5C6BC0)
+    MybrowPalette.ElectricCyan,
+    MybrowPalette.NeonTentacle,
+    Color(0xFF34D399),
+    Color(0xFFFBBF24),
+    Color(0xFFFF5F7E),
+    MybrowPalette.SeafoamMist
 )
 
 @Composable
@@ -120,18 +123,41 @@ fun GoogleHomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MybrowPalette.DeepAbyss)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 24.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(14.dp))
+
+        // Official Mybrow circular emblem framed in Electric Cyan + Neon Tentacle accent
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(CircleShape)
+                .border(2.dp, MybrowPalette.ElectricCyan, CircleShape)
+                .background(MybrowPalette.MidnightTrench),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_mybrow_logo),
+                contentDescription = "Mybrow Logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         if (isIncognito) {
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = MybrowPalette.MidnightTrench,
                 shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier
+                    .padding(bottom = 12.dp)
+                    .border(1.dp, MybrowPalette.NeonTentacle.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -141,56 +167,56 @@ fun GoogleHomeScreen(
                         imageVector = Icons.Default.VisibilityOff,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        tint = MybrowPalette.NeonTentacle
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "Private Tab",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MybrowPalette.SeafoamMist
                     )
                 }
             }
         }
 
-        // Google-inspired crisp wordmark (adapts if user changed default engine in Settings)
+        // Google-inspired crisp wordmark + Mybrow accent styling
         if (searchEngine == SearchEngine.GOOGLE) {
             val googleWordmark = buildAnnotatedString {
-                withStyle(SpanStyle(color = Color(0xFF4285F4))) { append("G") }
-                withStyle(SpanStyle(color = Color(0xFFEA4335))) { append("o") }
-                withStyle(SpanStyle(color = Color(0xFFFBBC05))) { append("o") }
-                withStyle(SpanStyle(color = Color(0xFF4285F4))) { append("g") }
-                withStyle(SpanStyle(color = Color(0xFF34A853))) { append("l") }
-                withStyle(SpanStyle(color = Color(0xFFEA4335))) { append("e") }
+                withStyle(SpanStyle(color = MybrowPalette.ElectricCyan)) { append("G") }
+                withStyle(SpanStyle(color = MybrowPalette.NeonTentacle)) { append("o") }
+                withStyle(SpanStyle(color = Color(0xFFFBBF24))) { append("o") }
+                withStyle(SpanStyle(color = MybrowPalette.ElectricCyan)) { append("g") }
+                withStyle(SpanStyle(color = Color(0xFF34D399))) { append("l") }
+                withStyle(SpanStyle(color = MybrowPalette.SeafoamMist)) { append("e") }
             }
             Text(
                 text = googleWordmark,
-                fontSize = 44.sp,
+                fontSize = 38.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-1).sp
             )
         } else {
             Text(
                 text = searchEngine.label,
-                fontSize = 36.sp,
+                fontSize = 34.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+                color = MybrowPalette.SeafoamMist
             )
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // Pill search bar matching flagship Google start screen; tapping clears & focuses the Omnibox
+        // Midnight Trench search pill with Electric Cyan focus accent
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                .background(MybrowPalette.MidnightTrench)
                 .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    width = 1.2.dp,
+                    color = MybrowPalette.ElectricCyan.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(28.dp)
                 )
                 .clickable { onFocusSearchBar() }
@@ -200,14 +226,14 @@ fun GoogleHomeScreen(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Search",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MybrowPalette.ElectricCyan,
                 modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.width(12.dp))
             Text(
                 text = "Search ${searchEngine.label} or type URL",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MybrowPalette.PelagicSlate,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -219,18 +245,18 @@ fun GoogleHomeScreen(
                 Icon(
                     imageVector = Icons.Default.OpenInBrowser,
                     contentDescription = "Open live ${searchEngine.label} homepage",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MybrowPalette.PelagicSlate,
                     modifier = Modifier.size(19.dp)
                 )
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // 4x2 Speed Dial / Bookmarks grid
+        // 4x2 Speed Dial / Bookmarks grid inside Midnight Trench surfaces
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             shortcuts.chunked(4).forEach { rowItems ->
                 Row(
@@ -251,57 +277,67 @@ fun GoogleHomeScreen(
             }
         }
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(28.dp))
 
-        // Subtle privacy & shield indicator
+        // Deep Abyss privacy & extension status pills
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (adBlockActive) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(16.dp)
+                    color = MybrowPalette.MidnightTrench,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.border(
+                        width = 1.dp,
+                        color = MybrowPalette.ElectricCyan.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MybrowPalette.ElectricCyan
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "AdBlock Active",
+                            text = "Shield Active",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MybrowPalette.SeafoamMist
                         )
                     }
                 }
             }
             if (vpnConnected) {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(16.dp)
+                    color = MybrowPalette.MidnightTrench,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.border(
+                        width = 1.dp,
+                        color = MybrowPalette.NeonTentacle.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.VpnLock,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = MybrowPalette.NeonTentacle
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = "VPN Connected",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MybrowPalette.SeafoamMist
                         )
                     }
                 }
@@ -318,16 +354,17 @@ private fun ShortcutTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(shortcut.badgeColor.copy(alpha = 0.16f)),
+                .background(MybrowPalette.MidnightTrench)
+                .border(1.dp, shortcut.badgeColor.copy(alpha = 0.55f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -341,7 +378,7 @@ private fun ShortcutTile(
         Text(
             text = shortcut.title,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MybrowPalette.SeafoamMist,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center

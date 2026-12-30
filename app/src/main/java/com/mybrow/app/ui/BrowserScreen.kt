@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
@@ -69,6 +73,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -110,6 +115,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -118,10 +124,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.mybrow.app.browser.BrowserEvent
 import com.mybrow.app.browser.BrowserTab
 import com.mybrow.app.browser.FullscreenVideoState
+import com.mybrow.app.data.BookmarkEntity
 import com.mybrow.app.data.DohProvider
 import com.mybrow.app.data.HOME_SCREEN_URL
 import com.mybrow.app.data.ProxyMode
 import com.mybrow.app.network.VpnStatus
+import com.mybrow.app.ui.theme.MybrowPalette
 
 @Composable
 fun MybrowRootScreen(
@@ -294,9 +302,23 @@ fun MybrowRootScreen(
         val activeAdBlock = preferences.globalAdBlockEnabled && (siteRules[currentHost?.lowercase()]?.adBlockEnabled ?: true)
 
         Scaffold(
+            containerColor = MybrowPalette.DeepAbyss,
+            contentColor = MybrowPalette.SeafoamMist,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                Column(modifier = Modifier.statusBarsPadding()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MybrowPalette.DeepAbyss)
+                        .statusBarsPadding()
+                ) {
+                    TabStripRow(
+                        tabs = tabs,
+                        activeTabId = activeTab?.id,
+                        onSelectTab = viewModel::selectTab,
+                        onCloseTab = viewModel::closeTab,
+                        onNewTab = { viewModel.createNewTab(incognito = false) }
+                    )
                     if (!preferences.bottomAddressBar) {
                         OmniboxRow(
                             tab = activeTab,
@@ -315,6 +337,12 @@ fun MybrowRootScreen(
                             }
                         )
                     }
+                    if (bookmarks.isNotEmpty()) {
+                        BookmarksBarRow(
+                            bookmarks = bookmarks,
+                            onOpenUrl = viewModel::loadUrlOrSearch
+                        )
+                    }
                     if (showFindBar) {
                         FindInPageBar(
                             onQueryChange = viewModel::findInPage,
@@ -329,14 +357,19 @@ fun MybrowRootScreen(
                     if (activeTab?.isLoading == true) {
                         LinearProgressIndicator(
                             progress = { (activeTab?.progress ?: 0) / 100f },
-                            modifier = Modifier.fillMaxWidth().height(2.dp)
+                            color = MybrowPalette.ElectricCyan,
+                            trackColor = MybrowPalette.MidnightTrench,
+                            modifier = Modifier.fillMaxWidth().height(2.5.dp)
                         )
+                    } else {
+                        HorizontalDivider(thickness = 1.dp, color = MybrowPalette.FrameBorder)
                     }
                 }
             },
             bottomBar = {
-                Surface(tonalElevation = 4.dp) {
+                Surface(color = MybrowPalette.DeepAbyss, tonalElevation = 0.dp) {
                     Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                        HorizontalDivider(thickness = 1.dp, color = MybrowPalette.FrameBorder)
                         if (preferences.bottomAddressBar) {
                             OmniboxRow(
                                 tab = activeTab,
@@ -462,12 +495,13 @@ fun MybrowRootScreen(
                             onClick = { showVideoSheet = true },
                             icon = { Icon(Icons.Default.FileDownload, contentDescription = "Downloadable Videos") },
                             text = { Text("Videos (${detectedVideos.size})") },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MybrowPalette.ElectricCyan,
+                            contentColor = MybrowPalette.DeepAbyss,
                             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 14.dp, bottom = 14.dp)
+                                .border(1.dp, MybrowPalette.NeonTentacle.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
                         )
                     } else {
                         FloatingActionButton(
@@ -475,13 +509,14 @@ fun MybrowRootScreen(
                                 viewModel.triggerDeepVideoScan()
                                 showVideoSheet = true
                             },
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            containerColor = MybrowPalette.MidnightTrench.copy(alpha = 0.94f),
+                            contentColor = MybrowPalette.SeafoamMist,
                             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 14.dp, bottom = 14.dp)
                                 .size(48.dp)
+                                .border(1.dp, MybrowPalette.ElectricCyan.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.FileDownload,
@@ -539,9 +574,10 @@ fun MybrowRootScreen(
                 },
                 onPlay = { video, variant ->
                     showVideoSheet = false
+                    val playUri = if (variant?.audioUrl != null) video.url else (variant?.url ?: video.url)
                     playerRequest = PlayerRequest(
                         title = video.title,
-                        uri = variant?.url ?: video.url,
+                        uri = playUri,
                         referer = video.referer,
                         userAgent = video.userAgent,
                         cookies = video.cookies
@@ -903,11 +939,11 @@ private fun OmniboxRow(
     var isFocused by remember { mutableStateOf(false) }
     val isHttps = displayUrl.startsWith("https://", ignoreCase = true)
 
-    Surface(tonalElevation = 3.dp) {
+    Surface(color = MybrowPalette.DeepAbyss, tonalElevation = 0.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onOpenAdBlock, modifier = Modifier.size(38.dp)) {
@@ -915,14 +951,17 @@ private fun OmniboxRow(
                     badge = {
                         val blocked = tab?.blockedAdsCount ?: 0
                         if (blocked > 0) {
-                            Badge { Text(if (blocked > 99) "99+" else "$blocked") }
+                            Badge(
+                                containerColor = MybrowPalette.NeonTentacle,
+                                contentColor = MybrowPalette.DeepAbyss
+                            ) { Text(if (blocked > 99) "99+" else "$blocked") }
                         }
                     }
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = "AdBlock Shield",
-                        tint = if (adBlockActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        tint = if (adBlockActive) MybrowPalette.ElectricCyan else MybrowPalette.PelagicSlate
                     )
                 }
             }
@@ -933,17 +972,11 @@ private fun OmniboxRow(
                     .height(44.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .clickable { focusRequester.requestFocus() }
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
-                    .then(
-                        if (isFocused) {
-                            Modifier.border(
-                                width = 1.5.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(24.dp)
-                            )
-                        } else {
-                            Modifier
-                        }
+                    .background(MybrowPalette.MidnightTrench)
+                    .border(
+                        width = if (isFocused) 1.5.dp else 1.dp,
+                        color = if (isFocused) MybrowPalette.ElectricCyan else MybrowPalette.FrameBorder,
+                        shape = RoundedCornerShape(24.dp)
                     )
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart
@@ -962,9 +995,9 @@ private fun OmniboxRow(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = when {
-                            tab?.isIncognito == true || isFocused -> MaterialTheme.colorScheme.primary
-                            isHttps -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            tab?.isIncognito == true -> MybrowPalette.NeonTentacle
+                            isFocused || isHttps -> MybrowPalette.ElectricCyan
+                            else -> MybrowPalette.PelagicSlate
                         }
                     )
                     Spacer(Modifier.width(8.dp))
@@ -973,7 +1006,7 @@ private fun OmniboxRow(
                             Text(
                                 text = "Search $searchEngineLabel or type URL",
                                 style = TextStyle(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MybrowPalette.PelagicSlate,
                                     fontSize = 14.sp
                                 ),
                                 maxLines = 1
@@ -984,10 +1017,10 @@ private fun OmniboxRow(
                             onValueChange = { addressValue = it },
                             singleLine = true,
                             textStyle = TextStyle(
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MybrowPalette.SeafoamMist,
                                 fontSize = 14.sp
                             ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            cursorBrush = SolidColor(MybrowPalette.ElectricCyan),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = {
                                 val submitted = addressValue.text.trim()
@@ -1022,7 +1055,7 @@ private fun OmniboxRow(
                             modifier = Modifier
                                 .size(18.dp)
                                 .clickable { addressValue = TextFieldValue("") },
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MybrowPalette.PelagicSlate
                         )
                     } else if (isFocused && displayUrl.isNotEmpty()) {
                         Icon(
@@ -1033,7 +1066,7 @@ private fun OmniboxRow(
                                 .clickable {
                                     addressValue = TextFieldValue(displayUrl, selection = TextRange(displayUrl.length))
                                 },
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MybrowPalette.ElectricCyan
                         )
                     } else if (displayUrl.isNotEmpty()) {
                         Icon(
@@ -1042,7 +1075,7 @@ private fun OmniboxRow(
                             modifier = Modifier
                                 .size(18.dp)
                                 .clickable { onReloadOrStop() },
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MybrowPalette.PelagicSlate
                         )
                     }
                 }
@@ -1051,15 +1084,17 @@ private fun OmniboxRow(
             if (vpnConnected) {
                 Spacer(Modifier.width(4.dp))
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = MybrowPalette.MidnightTrench,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.clickable { onTapVpnBadge() }
+                    modifier = Modifier
+                        .border(1.dp, MybrowPalette.NeonTentacle, RoundedCornerShape(12.dp))
+                        .clickable { onTapVpnBadge() }
                 ) {
                     Text(
                         text = "VPN",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MybrowPalette.NeonTentacle,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                     )
                 }
@@ -1069,16 +1104,156 @@ private fun OmniboxRow(
                 BadgedBox(
                     badge = {
                         if (detectedVideoCount > 0) {
-                            Badge { Text("$detectedVideoCount") }
+                            Badge(
+                                containerColor = MybrowPalette.NeonTentacle,
+                                contentColor = MybrowPalette.DeepAbyss
+                            ) { Text("$detectedVideoCount") }
                         }
                     }
                 ) {
                     Icon(
                         imageVector = Icons.Default.VideoLibrary,
                         contentDescription = "Detected Videos",
-                        tint = if (detectedVideoCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (detectedVideoCount > 0) MybrowPalette.ElectricCyan else MybrowPalette.PelagicSlate
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabStripRow(
+    tabs: List<BrowserTab>,
+    activeTabId: String?,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onNewTab: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MybrowPalette.DeepAbyss)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                val isActive = tab.id == activeTabId
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 96.dp, max = 165.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isActive) MybrowPalette.MidnightTrench else MybrowPalette.DeepAbyss)
+                        .border(
+                            width = 1.dp,
+                            color = if (isActive) MybrowPalette.ElectricCyan.copy(alpha = 0.6f) else MybrowPalette.FrameBorder,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onSelectTab(tab.id) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (tab.isIncognito) {
+                            Icon(
+                                imageVector = Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = MybrowPalette.NeonTentacle,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = tab.title.ifBlank { "New Tab" },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isActive) MybrowPalette.SeafoamMist else MybrowPalette.PelagicSlate,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (tabs.size > 1) {
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close tab",
+                                tint = MybrowPalette.PelagicSlate,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { onCloseTab(tab.id) }
+                            )
+                        }
+                    }
+                    if (isActive) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(MybrowPalette.ElectricCyan)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        IconButton(onClick = onNewTab, modifier = Modifier.size(28.dp)) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = "New Tab",
+                tint = MybrowPalette.ElectricCyan,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BookmarksBarRow(
+    bookmarks: List<BookmarkEntity>,
+    onOpenUrl: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MybrowPalette.MidnightTrench)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        bookmarks.take(10).forEach { bm ->
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MybrowPalette.DeepAbyss.copy(alpha = 0.65f))
+                    .border(1.dp, MybrowPalette.FrameBorder, RoundedCornerShape(12.dp))
+                    .clickable { onOpenUrl(bm.url) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Bookmark,
+                    contentDescription = null,
+                    tint = MybrowPalette.NeonTentacle,
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = bm.title.ifBlank { bm.url },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MybrowPalette.SeafoamMist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 120.dp)
+                )
             }
         }
     }
@@ -1117,30 +1292,42 @@ private fun BottomNavRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack, enabled = tab?.canGoBack == true, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = if (tab?.canGoBack == true) MybrowPalette.SeafoamMist else MybrowPalette.PelagicSlate.copy(alpha = 0.45f)
+            )
         }
         IconButton(onClick = onForward, enabled = tab?.canGoForward == true, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "Forward",
+                tint = if (tab?.canGoForward == true) MybrowPalette.SeafoamMist else MybrowPalette.PelagicSlate.copy(alpha = 0.45f)
+            )
         }
         IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.Home, contentDescription = "Home")
+            Icon(Icons.Default.Home, contentDescription = "Home", tint = MybrowPalette.SeafoamMist)
         }
         IconButton(onClick = onOpenDownloads, modifier = Modifier.size(40.dp)) {
             BadgedBox(
                 badge = {
                     if (activeDownloadCount > 0) {
-                        Badge { Text("$activeDownloadCount") }
+                        Badge(
+                            containerColor = MybrowPalette.NeonTentacle,
+                            contentColor = MybrowPalette.DeepAbyss
+                        ) { Text("$activeDownloadCount") }
                     }
                 }
             ) {
-                Icon(Icons.Default.Download, contentDescription = "Downloads Manager")
+                Icon(Icons.Default.Download, contentDescription = "Downloads Manager", tint = MybrowPalette.SeafoamMist)
             }
         }
         Box(
             modifier = Modifier
                 .size(24.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .border(1.8.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(6.dp))
+                .background(MybrowPalette.MidnightTrench)
+                .border(1.6.dp, MybrowPalette.ElectricCyan, RoundedCornerShape(6.dp))
                 .clickable { onOpenTabs() },
             contentAlignment = Alignment.Center
         ) {
@@ -1148,13 +1335,13 @@ private fun BottomNavRow(
                 text = if (tabCount > 99) "99+" else "$tabCount",
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MybrowPalette.SeafoamMist
             )
         }
 
         Box {
             IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "Menu")
+                Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = MybrowPalette.SeafoamMist)
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                 DropdownMenuItem(

@@ -17,3 +17,5 @@
 -keep class com.wireguard.android.** { *; }
 -keep class com.wireguard.config.** { *; }
 -keepclassmembers class com.wireguard.android.backend.GoBackend** { *; }
+-keep class androidx.media3.exoplayer.hls.** { *; }
+-keep class androidx.media3.datasource.okhttp.** { *; }

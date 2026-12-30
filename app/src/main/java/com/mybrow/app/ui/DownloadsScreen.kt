@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -67,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +77,7 @@ import com.mybrow.app.data.BrowserPreferences
 import com.mybrow.app.data.DownloadCategory
 import com.mybrow.app.data.DownloadEntity
 import com.mybrow.app.data.DownloadStatus
+import com.mybrow.app.ui.theme.MybrowPalette
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,8 +115,16 @@ fun DownloadsScreen(
     }
 
     Scaffold(
+        containerColor = MybrowPalette.DeepAbyss,
+        contentColor = MybrowPalette.SeafoamMist,
         topBar = {
             TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = MybrowPalette.DeepAbyss,
+                    titleContentColor = MybrowPalette.SeafoamMist,
+                    navigationIconContentColor = MybrowPalette.SeafoamMist,
+                    actionIconContentColor = MybrowPalette.ElectricCyan
+                ),
                 title = {
                     if (selectedIds.isNotEmpty()) {
                         Text("${selectedIds.size} selected")
@@ -149,7 +160,11 @@ fun DownloadsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
+            FloatingActionButton(
+                onClick = { showAddDialog = true },
+                containerColor = MybrowPalette.ElectricCyan,
+                contentColor = MybrowPalette.DeepAbyss
+            ) {
                 Icon(Icons.Default.Add, contentDescription = "Add download URL")
             }
         }
@@ -159,7 +174,11 @@ fun DownloadsScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MybrowPalette.DeepAbyss,
+                contentColor = MybrowPalette.SeafoamMist
+            ) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = {
@@ -247,6 +266,9 @@ fun DownloadsScreen(
                                         openExternalFile(context, uriStr, item.mimeType)
                                     }
                                 },
+                                onOpenExternal = {
+                                    item.contentUri?.let { openExternalFile(context, it, item.mimeType) }
+                                },
                                 onShare = {
                                     item.contentUri?.let { shareFile(context, it, item.mimeType) }
                                 },
@@ -324,7 +346,7 @@ private fun ActiveDownloadCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(containerColor = MybrowPalette.MidnightTrench)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -423,6 +445,7 @@ private fun CompletedDownloadCard(
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onOpenOrPlay: () -> Unit,
+    onOpenExternal: () -> Unit,
     onShare: () -> Unit,
     onRename: () -> Unit,
     onCopyUrl: () -> Unit,
@@ -437,9 +460,9 @@ private fun CompletedDownloadCard(
             ),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer
+                Color(0xFF1A2F78)
             } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                MybrowPalette.MidnightTrench
             }
         )
     ) {
@@ -473,6 +496,9 @@ private fun CompletedDownloadCard(
             ) {
                 IconButton(onClick = onOpenOrPlay) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "Open or play")
+                }
+                IconButton(onClick = onOpenExternal) {
+                    Icon(Icons.Default.OpenInNew, contentDescription = "Open with Gallery / VLC")
                 }
                 IconButton(onClick = onShare) {
                     Icon(Icons.Default.Share, contentDescription = "Share")

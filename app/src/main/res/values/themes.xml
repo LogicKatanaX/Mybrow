@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.Mybrow" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Mybrow" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#040A2E</item>
+        <item name="android:statusBarColor">#040A2E</item>
+        <item name="android:navigationBarColor">#040A2E</item>
+    </style>
 </resources>

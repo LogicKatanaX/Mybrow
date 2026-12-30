@@ -14,8 +14,10 @@ data class DownloadCompletion(
 )
 
 /**
- * Exports completed files to `Downloads/Mybrow/` using Android 11+ MediaStore Scoped Storage,
- * with FileProvider fallback inside app external Downloads if MediaStore insert is unavailable.
+ * Exports completed files using Android 11+ MediaStore Scoped Storage:
+ * - Video files export to MediaStore.Video (`Movies/Mybrow/`) so they appear and play natively in Android/Samsung Gallery.
+ * - Other files export to MediaStore.Downloads (`Downloads/Mybrow/`).
+ * Falls back to FileProvider inside app external storage if MediaStore insert is unavailable.
  */
 object MediaStoreExporter {
 
@@ -27,16 +29,32 @@ object MediaStoreExporter {
     ): Uri? {
         if (!sourceFile.exists()) return null
 
+        val cleanMime = mimeType.ifBlank { "application/octet-stream" }
+        val isGalleryVideo = cleanMime.startsWith("video/", ignoreCase = true) ||
+            displayName.endsWith(".mp4", ignoreCase = true) ||
+            displayName.endsWith(".webm", ignoreCase = true) ||
+            displayName.endsWith(".mkv", ignoreCase = true) ||
+            displayName.endsWith(".mov", ignoreCase = true)
+
         val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
-            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Mybrow")
-            put(MediaStore.Downloads.IS_PENDING, 1)
+        val (collectionUri, values) = if (isGalleryVideo) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI to ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                put(MediaStore.Video.Media.MIME_TYPE, if (cleanMime.startsWith("video/")) cleanMime else "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Mybrow")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        } else {
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI to ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.MIME_TYPE, cleanMime)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Mybrow")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
         }
 
         val itemUri = runCatching {
-            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            resolver.insert(collectionUri, values)
         }.getOrNull()
 
         if (itemUri != null) {
@@ -47,7 +65,7 @@ object MediaStoreExporter {
                     }
                 } ?: error("Null output stream")
                 val doneValues = ContentValues().apply {
-                    put(MediaStore.Downloads.IS_PENDING, 0)
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
                 resolver.update(itemUri, doneValues, null, null)
                 true
